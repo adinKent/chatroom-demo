@@ -16,6 +16,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   openChatWindow: (channelId) => ipcRenderer.invoke('open-chat-window', channelId),
   showChannelContextMenu: (channelId) => ipcRenderer.send('show-channel-context-menu', channelId),
+  closeCurrentWindow: () => ipcRenderer.invoke('close-current-window'),
+  onPopoutOpenChannel: (callback) => {
+    const handler = (_event, channelId) => callback(channelId);
+    ipcRenderer.on('popout-open-channel', handler);
+    return () => {
+      ipcRenderer.removeListener('popout-open-channel', handler);
+    };
+  },
   minimize: () => ipcRenderer.invoke('minimize-window'),
   maximize: () => ipcRenderer.invoke('maximize-window'),
   close: () => ipcRenderer.invoke('close-window'),

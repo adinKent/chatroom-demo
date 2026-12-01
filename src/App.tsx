@@ -25,14 +25,74 @@ import type { ChatMessage, EntryMode } from './types';
 
 const MODE_KEY = 'teams-chat-demo-entry-mode';
 
-const Shell = styled.main`
+const Shell = styled.main<{ tabbed?: boolean }>`
   height: 100dvh;
   background: #ececf3;
+  ${({ tabbed }) => (tabbed ? 'display: flex; flex-direction: column;' : '')}
+`;
+
+const TabBar = styled.div`
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-height: 36px;
+  padding: 4px 8px 0;
+  background: #e1e1ea;
+  overflow-x: auto;
+`;
+
+const TabItem = styled.div<{ active: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border-radius: 8px 8px 0 0;
+  background: ${({ active }) => (active ? '#f5f5f8' : 'transparent')};
+  color: #242424;
+  font-size: 13px;
+  font-weight: ${({ active }) => (active ? 700 : 500)};
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+
+  &:hover {
+    background: ${({ active }) => (active ? '#f5f5f8' : '#ececf3')};
+  }
+
+  span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #616161;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: #d7d7e2;
+  }
 `;
 
 const AppFrame = styled.section`
   position: relative;
   display: flex;
+  flex: 1;
+  min-height: 0;
   height: 100%;
   margin: 0 auto;
   overflow: hidden;
@@ -297,14 +357,28 @@ function getStoredMode(): EntryMode | null {
 const POPOUT_CHANNEL_ID = new URLSearchParams(window.location.search).get('popout');
 const IS_POPOUT = POPOUT_CHANNEL_ID !== null;
 
+const POPOUT_BROADCAST = 'teams-chat-demo-popout';
+
+// Electron: the main process keeps a single popout window and tells it to add/focus a tab.
+// Browser: ask an already-open popout window via BroadcastChannel; open one if nobody answers.
 function openChannelInNewWindow(id: string) {
   if (window.electronAPI?.openChatWindow) {
     void window.electronAPI.openChatWindow(id);
-  } else {
+    return;
+  }
+  const bc = new BroadcastChannel(POPOUT_BROADCAST);
+  let acked = false;
+  bc.onmessage = (e) => {
+    if (e.data?.type === 'ack') acked = true;
+  };
+  bc.postMessage({ type: 'open', channelId: id });
+  window.setTimeout(() => {
+    bc.close();
+    if (acked) return;
     const url = new URL(window.location.href);
     url.search = `?popout=${encodeURIComponent(id)}`;
     window.open(url.toString(), '_blank', 'width=900,height=700');
-  }
+  }, 250);
 }
 
 export default function App() {
@@ -315,6 +389,7 @@ export default function App() {
   );
   const [activeChannelId, setActiveChannelId] = useState<string>(POPOUT_CHANNEL_ID ?? 'project-discussion');
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [tabs, setTabs] = useState<string[]>(POPOUT_CHANNEL_ID ? [POPOUT_CHANNEL_ID] : []);
 
   const activeChannel = useMemo(
     () => channels.find((c) => c.id === activeChannelId) ?? channels[0],
@@ -332,6 +407,46 @@ export default function App() {
     },
     [mutateChannels],
   );
+
+  const openTab = useCallback(
+    (id: string) => {
+      setTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      handleSelectChannel(id);
+    },
+    [handleSelectChannel],
+  );
+
+  const closeTab = useCallback(
+    (id: string) => {
+      const index = tabs.indexOf(id);
+      const next = tabs.filter((t) => t !== id);
+      if (next.length === 0) {
+        if (window.electronAPI?.closeCurrentWindow) void window.electronAPI.closeCurrentWindow();
+        else window.close();
+        return;
+      }
+      setTabs(next);
+      if (id === activeChannelId) setActiveChannelId(next[Math.min(index, next.length - 1)]);
+    },
+    [tabs, activeChannelId],
+  );
+
+  useEffect(() => {
+    if (!IS_POPOUT) return;
+    const offIpc = window.electronAPI?.onPopoutOpenChannel?.((id) => openTab(id));
+    const bc = new BroadcastChannel(POPOUT_BROADCAST);
+    bc.onmessage = (e) => {
+      if (e.data?.type === 'open' && typeof e.data.channelId === 'string') {
+        openTab(e.data.channelId);
+        bc.postMessage({ type: 'ack' });
+        window.focus();
+      }
+    };
+    return () => {
+      offIpc?.();
+      bc.close();
+    };
+  }, [openTab]);
 
   const storedMode = useMemo(getStoredMode, []);
   const { percentage, canZoomIn, canZoomOut, zoomIn, zoomOut, resetZoom } = useZoom();
@@ -454,7 +569,39 @@ export default function App() {
   }, [newestBelow, lastReadAbove, prefetchAnchor]);
 
   return (
-    <Shell>
+    <Shell tabbed={IS_POPOUT}>
+      {IS_POPOUT && (
+        <TabBar role="tablist" aria-label="已開啟的聊天室">
+          {tabs.map((id) => {
+            const channel = channels.find((c) => c.id === id);
+            return (
+              <TabItem
+                key={id}
+                role="tab"
+                aria-selected={id === activeChannelId}
+                active={id === activeChannelId}
+                onClick={() => handleSelectChannel(id)}
+                onAuxClick={(e) => {
+                  if (e.button === 1) closeTab(id);
+                }}
+                title={channel?.name ?? id}
+              >
+                <span>{channel?.name ?? id}</span>
+                <button
+                  type="button"
+                  aria-label={`關閉 ${channel?.name ?? id}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeTab(id);
+                  }}
+                >
+                  ×
+                </button>
+              </TabItem>
+            );
+          })}
+        </TabBar>
+      )}
       <AppFrame>
         {!IS_POPOUT && (
         <ChannelSidePanel

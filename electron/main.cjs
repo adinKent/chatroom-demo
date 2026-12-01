@@ -246,14 +246,15 @@ function createWindow() {
   });
 }
 
-const popoutWindows = new Map();
+let popoutWindow = null;
 
+// A single popout window hosts every popped-out chat as a tab.
 function openChatWindow(channelId) {
   const id = String(channelId);
-  const existing = popoutWindows.get(id);
-  if (existing && !existing.isDestroyed()) {
-    if (existing.isMinimized()) existing.restore();
-    existing.focus();
+  if (popoutWindow && !popoutWindow.isDestroyed()) {
+    if (popoutWindow.isMinimized()) popoutWindow.restore();
+    popoutWindow.webContents.send('popout-open-channel', id);
+    popoutWindow.focus();
     return;
   }
 
@@ -271,8 +272,10 @@ function openChatWindow(channelId) {
       spellcheck: false,
     },
   });
-  popoutWindows.set(id, win);
-  win.on('closed', () => popoutWindows.delete(id));
+  popoutWindow = win;
+  win.on('closed', () => {
+    if (popoutWindow === win) popoutWindow = null;
+  });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -283,6 +286,10 @@ function openChatWindow(channelId) {
     win.loadFile(path.join(__dirname, '../dist/index.html'), { query: { popout: id } });
   }
 }
+
+ipcMain.handle('close-current-window', (event) => {
+  BrowserWindow.fromWebContents(event.sender)?.close();
+});
 
 ipcMain.handle('open-chat-window', (_event, channelId) => {
   if (typeof channelId === 'string' && channelId) openChatWindow(channelId);
