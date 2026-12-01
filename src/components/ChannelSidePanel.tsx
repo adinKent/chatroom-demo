@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import styled from '@emotion/styled';
 import type { Channel } from '../data/mockChannels';
 
@@ -8,6 +8,7 @@ interface ChannelSidePanelProps {
   onSelectChannel: (id: string) => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+  onOpenInNewWindow: (id: string) => void;
 }
 
 const PanelContainer = styled.aside<{ isCollapsed: boolean }>`
@@ -242,14 +243,65 @@ const UnreadBadge = styled.span`
   flex-shrink: 0;
 `;
 
+const ContextMenu = styled.div`
+  position: fixed;
+  z-index: 1000;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid #d7d8e3;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  -webkit-app-region: no-drag;
+`;
+
+const ContextMenuItem = styled.button`
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #242424;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: #e4e4ed;
+  }
+`;
+
 export function ChannelSidePanel({
   channels,
   activeChannelId,
   onSelectChannel,
   isCollapsed,
   onToggleCollapse,
+  onOpenInNewWindow,
 }: ChannelSidePanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [contextMenu, setContextMenu] = useState<{ channelId: string; x: number; y: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu]);
 
   const filteredChannels = useMemo(() => {
     if (!searchQuery.trim()) return channels;
@@ -325,6 +377,14 @@ export function ChannelSidePanel({
                   active={active}
                   isCollapsed={isCollapsed}
                   onClick={() => onSelectChannel(channel.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (window.electronAPI?.showChannelContextMenu) {
+                      window.electronAPI.showChannelContextMenu(channel.id);
+                      return;
+                    }
+                    setContextMenu({ channelId: channel.id, x: e.clientX, y: e.clientY });
+                  }}
                   title={channel.name}
                   role="button"
                   tabIndex={0}
@@ -364,6 +424,14 @@ export function ChannelSidePanel({
                   active={active}
                   isCollapsed={isCollapsed}
                   onClick={() => onSelectChannel(channel.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (window.electronAPI?.showChannelContextMenu) {
+                      window.electronAPI.showChannelContextMenu(channel.id);
+                      return;
+                    }
+                    setContextMenu({ channelId: channel.id, x: e.clientX, y: e.clientY });
+                  }}
                   title={channel.name}
                   role="button"
                   tabIndex={0}
@@ -392,6 +460,29 @@ export function ChannelSidePanel({
           </>
         )}
       </ChannelList>
+
+      {contextMenu && (
+        <ContextMenu
+          role="menu"
+          style={{
+            left: Math.min(contextMenu.x, window.innerWidth - 200),
+            top: Math.min(contextMenu.y, window.innerHeight - 52),
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <ContextMenuItem
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onOpenInNewWindow(contextMenu.channelId);
+              setContextMenu(null);
+            }}
+          >
+            在新視窗中開啟
+          </ContextMenuItem>
+        </ContextMenu>
+      )}
     </PanelContainer>
   );
 }

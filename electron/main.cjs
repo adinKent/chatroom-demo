@@ -246,6 +246,64 @@ function createWindow() {
   });
 }
 
+let popoutWindow = null;
+
+// A single popout window hosts every popped-out chat as a tab.
+function openChatWindow(channelId) {
+  const id = String(channelId);
+  if (popoutWindow && !popoutWindow.isDestroyed()) {
+    if (popoutWindow.isMinimized()) popoutWindow.restore();
+    popoutWindow.webContents.send('popout-open-channel', id);
+    popoutWindow.focus();
+    return;
+  }
+
+  const win = new BrowserWindow({
+    width: 900,
+    height: 700,
+    minWidth: 400,
+    minHeight: 400,
+    title: 'Teams Chat Demo',
+    backgroundColor: '#ececf3',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+  popoutWindow = win;
+  win.on('closed', () => {
+    if (popoutWindow === win) popoutWindow = null;
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    const url = new URL(devUrl);
+    url.searchParams.set('popout', id);
+    win.loadURL(url.toString());
+  } else {
+    win.loadFile(path.join(__dirname, '../dist/index.html'), { query: { popout: id } });
+  }
+}
+
+ipcMain.handle('close-current-window', (event) => {
+  BrowserWindow.fromWebContents(event.sender)?.close();
+});
+
+ipcMain.handle('open-chat-window', (_event, channelId) => {
+  if (typeof channelId === 'string' && channelId) openChatWindow(channelId);
+});
+
+ipcMain.on('show-channel-context-menu', (event, channelId) => {
+  if (typeof channelId !== 'string' || !channelId) return;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const menu = Menu.buildFromTemplate([
+    { label: '在新視窗中開啟', click: () => openChatWindow(channelId) },
+  ]);
+  menu.popup(win ? { window: win } : undefined);
+});
+
 // Register IPC handlers
 ipcMain.handle('get-zoom-factor', () => {
   const wc = getTargetWebContents();
