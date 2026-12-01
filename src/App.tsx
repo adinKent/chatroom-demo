@@ -294,13 +294,26 @@ function getStoredMode(): EntryMode | null {
   return value === 'last-read' || value === 'newest' ? value : null;
 }
 
+const POPOUT_CHANNEL_ID = new URLSearchParams(window.location.search).get('popout');
+const IS_POPOUT = POPOUT_CHANNEL_ID !== null;
+
+function openChannelInNewWindow(id: string) {
+  if (window.electronAPI?.openChatWindow) {
+    void window.electronAPI.openChatWindow(id);
+  } else {
+    const url = new URL(window.location.href);
+    url.search = `?popout=${encodeURIComponent(id)}`;
+    window.open(url.toString(), '_blank', 'width=900,height=700');
+  }
+}
+
 export default function App() {
   const { data: channels = MOCK_CHANNELS, mutate: mutateChannels } = useSWR<Channel[]>(
     'channels',
     null,
     { fallbackData: MOCK_CHANNELS, revalidateOnFocus: false },
   );
-  const [activeChannelId, setActiveChannelId] = useState<string>('project-discussion');
+  const [activeChannelId, setActiveChannelId] = useState<string>(POPOUT_CHANNEL_ID ?? 'project-discussion');
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const activeChannel = useMemo(
@@ -443,13 +456,16 @@ export default function App() {
   return (
     <Shell>
       <AppFrame>
+        {!IS_POPOUT && (
         <ChannelSidePanel
+          onOpenInNewWindow={openChannelInNewWindow}
           channels={channels}
           activeChannelId={activeChannelId}
           onSelectChannel={handleSelectChannel}
           isCollapsed={isCollapsed}
           onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
         />
+        )}
 
         <ChatMain>
           <Header
@@ -493,7 +509,7 @@ export default function App() {
                   </ToolButton>
                 </>
               )}
-              <WindowControls />
+              {!IS_POPOUT && <WindowControls />}
             </Toolbar>
           </Header>
 

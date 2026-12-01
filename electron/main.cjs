@@ -246,6 +246,48 @@ function createWindow() {
   });
 }
 
+const popoutWindows = new Map();
+
+function openChatWindow(channelId) {
+  const id = String(channelId);
+  const existing = popoutWindows.get(id);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return;
+  }
+
+  const win = new BrowserWindow({
+    width: 900,
+    height: 700,
+    minWidth: 400,
+    minHeight: 400,
+    title: 'Teams Chat Demo',
+    backgroundColor: '#ececf3',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+  popoutWindows.set(id, win);
+  win.on('closed', () => popoutWindows.delete(id));
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    const url = new URL(devUrl);
+    url.searchParams.set('popout', id);
+    win.loadURL(url.toString());
+  } else {
+    win.loadFile(path.join(__dirname, '../dist/index.html'), { query: { popout: id } });
+  }
+}
+
+ipcMain.handle('open-chat-window', (_event, channelId) => {
+  if (typeof channelId === 'string' && channelId) openChatWindow(channelId);
+});
+
 // Register IPC handlers
 ipcMain.handle('get-zoom-factor', () => {
   const wc = getTargetWebContents();

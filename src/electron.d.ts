@@ -6,6 +6,7 @@ export interface ElectronAPI {
   zoomOut: () => Promise<number>;
   resetZoom: () => Promise<number>;
   onZoomChanged: (callback: (factor: number) => void) => () => void;
+  openChatWindow: (channelId: string) => Promise<void>;
   minimize: () => Promise<void>;
   maximize: () => Promise<boolean>;
   close: () => Promise<void>;
