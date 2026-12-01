@@ -288,6 +288,15 @@ ipcMain.handle('open-chat-window', (_event, channelId) => {
   if (typeof channelId === 'string' && channelId) openChatWindow(channelId);
 });
 
+ipcMain.on('show-channel-context-menu', (event, channelId) => {
+  if (typeof channelId !== 'string' || !channelId) return;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const menu = Menu.buildFromTemplate([
+    { label: '在新視窗中開啟', click: () => openChatWindow(channelId) },
+  ]);
+  menu.popup(win ? { window: win } : undefined);
+});
+
 // Register IPC handlers
 ipcMain.handle('get-zoom-factor', () => {
   const wc = getTargetWebContents();

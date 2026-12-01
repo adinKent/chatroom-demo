@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     };
   },
   openChatWindow: (channelId) => ipcRenderer.invoke('open-chat-window', channelId),
+  showChannelContextMenu: (channelId) => ipcRenderer.send('show-channel-context-menu', channelId),
   minimize: () => ipcRenderer.invoke('minimize-window'),
   maximize: () => ipcRenderer.invoke('maximize-window'),
   close: () => ipcRenderer.invoke('close-window'),

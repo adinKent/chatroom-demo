@@ -252,6 +252,7 @@ const ContextMenu = styled.div`
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  -webkit-app-region: no-drag;
 `;
 
 const ContextMenuItem = styled.button`
@@ -378,6 +379,10 @@ export function ChannelSidePanel({
                   onClick={() => onSelectChannel(channel.id)}
                   onContextMenu={(e) => {
                     e.preventDefault();
+                    if (window.electronAPI?.showChannelContextMenu) {
+                      window.electronAPI.showChannelContextMenu(channel.id);
+                      return;
+                    }
                     setContextMenu({ channelId: channel.id, x: e.clientX, y: e.clientY });
                   }}
                   title={channel.name}
@@ -421,6 +426,10 @@ export function ChannelSidePanel({
                   onClick={() => onSelectChannel(channel.id)}
                   onContextMenu={(e) => {
                     e.preventDefault();
+                    if (window.electronAPI?.showChannelContextMenu) {
+                      window.electronAPI.showChannelContextMenu(channel.id);
+                      return;
+                    }
                     setContextMenu({ channelId: channel.id, x: e.clientX, y: e.clientY });
                   }}
                   title={channel.name}
